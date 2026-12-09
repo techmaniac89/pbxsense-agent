@@ -37,4 +37,4 @@ jobs:
         working-directory: dist
         run: |
           sha256sum --check SHA256SUMS.txt
-          grep -Fx 'PBXSense artifact transfer smoke test' smoke.txt
+          tr -d '\r' < smoke.txt | grep -Fx 'PBXSense artifact transfer smoke test'
