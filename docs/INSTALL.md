@@ -35,7 +35,7 @@ using `env_file`, include the new variable there too.
 Within 15 minutes, open `http://<Agent-LAN-IP>:8765/session` and enter the new
 `PBXSENSE_BROWSER_BOOTSTRAP_TOKEN` value, not `PBXSENSE_AGENT_TOKEN`. Use your
 configured port if different. Codes remain single-use. An already-authorized
-browser can instead create a code through **Authorize another browser**.
+browser can instead create a code through **Authorize a browser**.
 
 Only RFC1918 IPv4 and IPv6 ULA peer addresses qualify for the HTTP opt-in;
 public, link-local and reserved/documentation addresses remain blocked. The page
@@ -76,11 +76,11 @@ Download the current archive and checksum from the repository's latest GitHub
 Release, verify it, and enter the extracted directory:
 
 ```bash
-curl -fLO https://github.com/techmaniac89/pbxsense-agent/releases/latest/download/PBXSenseAgent-0.6.42-beta-linux-source-installer.tar.gz
+curl -fLO https://github.com/techmaniac89/pbxsense-agent/releases/latest/download/PBXSenseAgent-0.6.62-beta-linux-source-installer.tar.gz
 curl -fLO https://github.com/techmaniac89/pbxsense-agent/releases/latest/download/SHA256SUMS.txt
 sha256sum --check --ignore-missing SHA256SUMS.txt
-tar -xzf PBXSenseAgent-0.6.42-beta-linux-source-installer.tar.gz
-cd PBXSenseAgent-0.6.42-beta-linux-source-installer
+tar -xzf PBXSenseAgent-0.6.62-beta-linux-source-installer.tar.gz
+cd PBXSenseAgent-0.6.62-beta-linux-source-installer
 ```
 
 The checksum command must report `OK` before installation. On a machine where
@@ -110,8 +110,18 @@ archives preserve executable modes.
 Both distribution-specific installers:
 
 - Install Python runtime packages through `apt-get` or `dnf`.
-- Auto-detect local Asterisk or FreeSWITCH files and commands when possible.
-- Lets you confirm `asterisk`, `grandstream`, `freeswitch`, `yeastar`, or `mock` mode interactively.
+- Starts with a choice of automatic local PBX detection or manual selection.
+- Lists Asterisk, FreeSWITCH / FusionPBX, Yeastar P-Series, Grandstream UCM and
+  Cisco CUCM in that order. Mock is not offered in the interactive menu.
+- Automatic detection checks local Asterisk/FreeSWITCH commands and configuration,
+  asks for confirmation, and falls back to manual selection when none or both are
+  found. It does not scan the LAN, discover remote appliances, or prove a working
+  PBX connection. Docker-only PBXs without host commands/configuration should use
+  manual selection. No default Asterisk selection is made when discovery fails.
+- Existing settings remain the manual defaults. Unattended installs retain an
+  explicit `PBXSENSE_PBX_TYPE` or existing configuration; otherwise ambiguous
+  detection stops with instructions. Developer Mock remains available only by
+  explicit configuration, not through the menu.
 - Prompts for timezone, Agent port, and connector timeout.
 - Prompts for AMI, ESL, or Yeastar API credentials and keeps existing values on reinstall.
 - Offers detected Asterisk/FreeSWITCH CDR, voicemail and recording paths, with manual entry under an advanced choice.
@@ -187,7 +197,7 @@ proxy's canonical HTTPS origin. Do not expose the Agent directly to the public
 Internet.
 
 After the first app enrolls the Agent with the push relay, the same protected
-page changes to **Add another app**. Scan its QR on each additional phone. The
+page changes to **Pair another app**. Scan its QR on each additional phone. The
 Agent installation and relay identity remain shared, while every app registers
 its own FCM device, notification preferences, encryption key, and relay access
 credential.
@@ -344,6 +354,18 @@ loaded, it also reads queue names and waiting counts through
 connector unhealthy; queue data is simply omitted.
 
 ## Asterisk/FreeSWITCH discovery and verification (Agent 0.6.42-beta)
+
+Agent 0.6.43-beta improves the manual workflow without adding automation:
+four named setup stages, explicit Enter/keep guidance, PBX-account versus
+Linux/browser-credential explanations, and exact path-selection defaults.
+Optional sources explain which feature is disabled when skipped. The final
+report labels capabilities **Ready**, **Not enabled**, **Needs confirmation**
+or **Needs attention**, with suggested actions. Ready live connectivity or
+folder access is not proof of call delivery or complete history. Both native
+and Docker installers print a capability recheck command so you can fix an item
+and validate it without repeating installation. Existing settings remain
+preserved by default; setup is not transactional, so answers already saved
+before Ctrl+C may remain. No PBX configuration/permissions are changed.
 
 For a new native installation, the installer asks for connection details first,
 then offers numbered choices for completed calls, voicemail and recordings.
@@ -504,6 +526,24 @@ Run the interactive Docker setup wizard:
 ```bash
 sh ./scripts/setup_docker.sh
 ```
+
+The Docker wizard creates a sibling `pbxsense-config/.env` outside the source
+folder. Existing source-folder `.env` credentials are copied only when no saved
+configuration exists. Subsequent runs reuse the saved configuration. Override
+the location with `PBXSENSE_DOCKER_CONFIG_DIR` if required.
+
+The standard Compose setup stores authorization, pairing and history in named
+Docker volumes, not in the source directory. Keep the same Compose project name
+when updating; never use `docker compose down -v` unless intentionally resetting
+the installation. Replace the source and rerun `sh ./scripts/setup_docker.sh`,
+or use the exact Compose command printed by the wizard (including connector
+overrides and the external `--env-file`). Recheck discovered PBX mounts after
+replacing source files. Manual legacy `../.env` setups remain supported.
+
+Custom Compose installations that bind the source directory to
+`/var/lib/pbxsense-agent` must back up and migrate their existing runtime state
+before switching to a named volume; changing the mount alone creates a fresh
+identity. The wizard does not automatically migrate custom running containers.
 
 It checks Docker Compose, creates or preserves `.env`, generates the Agent
 token, and presents the same connector-specific questions as the native Linux

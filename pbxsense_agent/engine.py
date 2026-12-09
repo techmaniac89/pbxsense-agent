@@ -309,7 +309,7 @@ def _endpoint_recommendations(
     unavailable = [
         endpoint
         for endpoint in endpoints
-        if endpoint.role != "trunk" and _endpoint_unavailable(endpoint)
+        if endpoint.role == "extension" and _endpoint_unavailable(endpoint)
     ]
     if len(unavailable) < 2:
         return []
@@ -343,7 +343,7 @@ def _person_endpoint_labels(endpoints: list[Any]) -> dict[str, str]:
     return {
         endpoint.extension: endpoint.label
         for endpoint in endpoints
-        if endpoint.role != "trunk" and endpoint.extension
+        if endpoint.role == "extension" and endpoint.extension
     }
 
 
@@ -602,7 +602,7 @@ def _operational_insights(endpoints: list[Any], queues: list[Any], calls: list[C
             [f"{len(after_hours)} of {len(dated)} visible calls were before 08:00 or after 18:00."],
             {"after_hours_calls": len(after_hours), "visible_calls": len(dated)}, "Recent history"))
 
-    endpoint_ids = {endpoint.extension for endpoint in endpoints if endpoint.role != "trunk"}
+    endpoint_ids = {endpoint.extension for endpoint in endpoints if endpoint.role == "extension"}
     failed = Counter(call.destination for call in dated if call.destination in endpoint_ids and interpreted_call_kind(call) == "missed")
     if failed:
         extension, count = failed.most_common(1)[0]
@@ -796,7 +796,7 @@ def _trunk_display_for_call(call: CdrCall, endpoints: list[Any], extension_names
 
 
 def _trunk_name_for_context(context: str, endpoints: list[Any], extension_names: dict[str, str]) -> str | None:
-    """Resolve dialplan contexts like from-Cosmote without calling them departments."""
+    """Resolve dialplan contexts like from-Telekom without calling them departments."""
     normalized = re.sub(r"[^a-z0-9]", "", context.lower())
     if not normalized.startswith("from"):
         return None

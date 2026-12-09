@@ -29,8 +29,10 @@ class ReleaseSecurityTest(unittest.TestCase):
     def test_security_workflow_covers_dependencies_code_and_containers(self) -> None:
         source = Path(".github/workflows/security.yml").read_text(encoding="utf-8")
 
-        self.assertIn("requirements.lock push_relay/requirements.lock", source)
-        self.assertIn("require-hashes: true", source)
+        audited_locks = re.findall(
+            r"(?m)^          inputs: (\S+)\n          require-hashes: true$", source
+        )
+        self.assertCountEqual(audited_locks, ["requirements.lock", "push_relay/requirements.lock"])
         self.assertIn("queries: security-extended", source)
         self.assertIn("docker/Dockerfile", source)
         self.assertIn("push_relay/Dockerfile", source)

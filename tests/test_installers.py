@@ -45,12 +45,12 @@ class InstallerStructureTest(unittest.TestCase):
         self.assertIn('PBXSENSE_CONFIGURE_ONLY:-false', common)
         self.assertIn("configure_agent_env", common)
         self.assertIn("PBXSENSE_CONFIGURE_ONLY=true", setup)
-        self.assertIn('docker compose $compose_files up -d --build', setup)
+        self.assertIn('docker compose --env-file "$ENV_FILE" $compose_files up -d --build', setup)
         self.assertIn('docker/docker-compose.asterisk.yml', setup)
         self.assertIn('docker/docker-compose.freeswitch.yml', setup)
         self.assertIn('docker/docker-compose.grandstream.yml', setup)
         self.assertIn('docker/docker-compose.cucm.yml', setup)
-        self.assertIn('--env-file .env', setup)
+        self.assertIn('--env-file "$ENV_FILE"', setup)
 
     def test_installers_print_the_authenticated_pc_link(self) -> None:
         common = Path("scripts/install_common.sh").read_text(encoding="utf-8")
@@ -71,9 +71,17 @@ class InstallerStructureTest(unittest.TestCase):
         common = Path("scripts/install_common.sh").read_text(encoding="utf-8")
 
         self.assertIn(
-            "PBX type: asterisk, freeswitch, yeastar, grandstream, cucm, or mock",
+            "1) Asterisk (FreePBX / Issabel / VitalPBX)",
             common,
         )
+
+    def test_manual_setup_explains_credentials_and_has_recheck_commands(self):
+        common = Path('scripts/install_common.sh').read_text(encoding='utf-8')
+        self.assertIn('[1/4] Choose your phone system', common)
+        self.assertIn('Enter keeps the displayed value', common)
+        self.assertIn('not your Linux login or Agent browser code', common)
+        for file in ('scripts/install_common.sh','scripts/setup_docker.sh'):
+            self.assertIn('Recheck without reinstalling', Path(file).read_text(encoding='utf-8'))
 
     def test_trusted_lan_opt_in_is_off_and_installers_print_lan_guidance(self):
         example = Path('.env.example').read_text(encoding='utf-8')
