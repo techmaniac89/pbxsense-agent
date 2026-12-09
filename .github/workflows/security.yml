@@ -28,10 +28,17 @@ jobs:
       - name: Validate repository contract
         run: python scripts/check_contract.py
 
-      - name: Audit Agent and Relay locks
+      - name: Audit Agent lock
         uses: pypa/gh-action-pip-audit@1220774d901786e6f652ae159f7b6bc8fea6d266
         with:
-          inputs: requirements.lock push_relay/requirements.lock
+          inputs: requirements.lock
+          require-hashes: true
+
+      - name: Audit Relay lock
+        if: ${{ success() || failure() }}
+        uses: pypa/gh-action-pip-audit@1220774d901786e6f652ae159f7b6bc8fea6d266
+        with:
+          inputs: push_relay/requirements.lock
           require-hashes: true
 
   codeql:
