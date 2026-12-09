@@ -139,7 +139,7 @@ which is never sent in the HTTP request and is removed from browser history
 before a Bearer-authenticated session exchange. Its consumed hash is persisted
 under the Agent data directory so an Agent restart cannot reuse it. Plain HTTP
 setup is restricted to loopback; private LAN and VPN setup requires HTTPS.
-Successful access creates a long-lived, renewable HttpOnly, SameSite=Strict
+Successful access creates a server-expiring, eight-hour HttpOnly, SameSite=Strict
 cookie. HTTPS Agent origins also mark the cookie `Secure`.
 
 When a token is set, every protected HTTP and `/live` request must authenticate,
@@ -199,7 +199,7 @@ consumers can verify provenance with:
 
 ```bash
 gh attestation verify \
-  PBXSenseAgent-0.6.62-beta-linux-source-installer.tar.gz \
+  PBXSenseAgent-0.6.63-beta-linux-source-installer.tar.gz \
   --repo techmaniac89/pbxsense-agent
 ```
 

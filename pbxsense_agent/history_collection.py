@@ -13,6 +13,7 @@ from .cucm import enrich_cucm_trunks_with_history
 from .history import (
     CdrCall, SecurityEvent, VoicemailMessage, read_recent_cdr_calls,
     read_recent_cucm_calls, read_recent_security_events, read_recent_voicemails,
+    recent_voicemail_files,
 )
 from .observations import PbxSnapshot
 from .settings import AgentSettings
@@ -55,7 +56,7 @@ def voicemail_signature(path: str) -> tuple[tuple[str, int, int], ...]:
         return ()
     try:
         entries = []
-        for item in Path(path).glob("**/INBOX/msg*.txt"):
+        for item in recent_voicemail_files(Path(path), strict=True):
             stat = item.stat()
             entries.append((str(item), stat.st_size, stat.st_mtime_ns))
         return tuple(sorted(entries))

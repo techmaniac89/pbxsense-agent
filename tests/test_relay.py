@@ -24,6 +24,22 @@ from pbxsense_agent.relay import (
     _encrypt_snapshot_for_device,
     _secure_snapshot_projection,
 )
+from pbxsense_agent.relay_state_store import RelayStateStore
+
+
+class RelayStateStoreTest(unittest.TestCase):
+    def test_load_preserves_existing_unreadable_or_invalid_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "identity.json"
+            store = RelayStateStore(str(path), storage_secret="state-key")
+            self.assertEqual(store.load(), {"outbox": [], "delivered": {}})
+            path.write_text("{", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "invalid JSON"):
+                store.load()
+            self.assertEqual(path.read_text(encoding="utf-8"), "{")
+            with patch.object(Path, "read_text", side_effect=PermissionError):
+                with self.assertRaisesRegex(RuntimeError, "could not be read"):
+                    store.load()
 
 
 def _b64(value: bytes) -> str:

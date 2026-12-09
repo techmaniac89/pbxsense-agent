@@ -405,7 +405,7 @@ Localhost, private LAN, and VPN clients must authenticate just like other
 clients. The installer prints a fragment-based browser setup URL containing a
 separate, single-use 15-minute credential; it does not print the Agent token.
 The browser removes the fragment before exchanging the credential for a
-long-lived, renewable HTTP-only, same-site cookie. Plain HTTP setup is accepted
+server-expiring, eight-hour HTTP-only, same-site cookie. Plain HTTP setup is accepted
 only from loopback; private LAN and VPN browser setup requires HTTPS. Normal
 HTTP and WebSocket routes reject query-string token authentication.
 The pairing page embeds the token in its QR payload so the app can authenticate

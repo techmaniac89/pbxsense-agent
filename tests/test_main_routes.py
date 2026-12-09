@@ -522,23 +522,32 @@ class MainRouteStructureTest(unittest.TestCase):
         finally:
             agent_main.settings = original
 
-    def test_admin_browser_session_is_long_lived_and_renews(self) -> None:
+    def test_admin_browser_session_expires_without_html_renewal(self) -> None:
         original = agent_main.settings
         agent_main.settings = replace(original, token="test-token", public_url="")
         try:
+            issued_at = 100000
+            with patch.object(agent_main.time, "time", return_value=issued_at):
+                cookie = agent_main._local_web_cookie_value()
+            cookie_header = (b"cookie", f"{agent_main.LOCAL_WEB_COOKIE}={cookie}".encode())
             request = _request(headers=[
                 (b"accept", b"text/html"),
-                (b"cookie", (
-                    f"{agent_main.LOCAL_WEB_COOKIE}="
-                    f"{agent_main._local_web_cookie_value()}"
-                ).encode())
+                cookie_header,
             ])
+            socket = _websocket(headers=[cookie_header, (b"origin", b"http://agent.test:8765")])
 
             async def call_next(_: Request) -> Response:
                 return Response("ok")
 
-            response = asyncio.run(agent_main.protect_agent_responses(request, call_next))
-            self.assertIn(agent_main.LOCAL_WEB_COOKIE, response.headers["set-cookie"])
+            expires_at = issued_at + agent_main.LOCAL_WEB_COOKIE_MAX_AGE_SECONDS
+            with patch.object(agent_main.time, "time", return_value=expires_at - 1):
+                self.assertTrue(agent_main._has_valid_local_web_cookie(request))
+                self.assertTrue(agent_main._websocket_authorized(socket))
+                response = asyncio.run(agent_main.protect_agent_responses(request, call_next))
+            with patch.object(agent_main.time, "time", return_value=expires_at):
+                self.assertFalse(agent_main._has_valid_local_web_cookie(request))
+                self.assertFalse(agent_main._websocket_authorized(socket))
+            self.assertNotIn("set-cookie", response.headers)
             self.assertEqual(response.headers["cache-control"], "no-store, private")
             self.assertEqual(response.headers["referrer-policy"], "no-referrer")
             self.assertEqual(response.headers["x-content-type-options"], "nosniff")

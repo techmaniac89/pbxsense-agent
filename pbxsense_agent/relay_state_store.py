@@ -35,15 +35,25 @@ class RelayStateStore:
 
     def load(self) -> dict[str, Any]:
         try:
-            decoded = json.loads(self._path.read_text(encoding="utf-8"))
-            if not isinstance(decoded, dict):
-                return {"outbox": [], "delivered": {}}
-            if decoded.get("format") != "pbxsense-relay-state-v1":
-                # Existing installations are migrated on the next save.
-                return decoded
-            return self._decrypt_state(decoded)
-        except (OSError, json.JSONDecodeError):
+            raw = self._path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            if self._path.is_symlink():
+                raise RuntimeError("The relay identity points to a missing file")
             return {"outbox": [], "delivered": {}}
+        except (OSError, UnicodeError) as exc:
+            raise RuntimeError("The relay identity could not be read") from exc
+        try:
+            decoded = json.loads(raw)
+        except ValueError as exc:
+            raise RuntimeError("The relay identity contains invalid JSON") from exc
+        if not isinstance(decoded, dict):
+            raise RuntimeError("The relay identity must contain a JSON object")
+        if decoded.get("format") == "pbxsense-relay-state-v1":
+            return self._decrypt_state(decoded)
+        if "format" in decoded:
+            raise RuntimeError("The relay identity format is unsupported")
+        # Existing plaintext installations are migrated on the next save.
+        return decoded
 
     def _decrypt_state(self, envelope: dict[str, Any]) -> dict[str, Any]:
         if AESGCM is None or not self._storage_secrets:

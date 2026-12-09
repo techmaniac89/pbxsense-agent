@@ -215,7 +215,9 @@ def _count_csv_files(root: Path) -> int:
         return 0
 
 
-def _recent_tree_files(root: Path, pattern: str, limit: int, *, strict: bool = False) -> list[Path]:
+def _recent_tree_files(
+    root: Path, pattern: str, limit: int, *, strict: bool = False, parent_name: str = "",
+) -> list[Path]:
     if limit <= 0:
         return []
     newest: list[tuple[float, int, Path]] = []
@@ -233,6 +235,8 @@ def _recent_tree_files(root: Path, pattern: str, limit: int, *, strict: bool = F
                     try:
                         if entry.is_dir(follow_symlinks=False):
                             pending.append(Path(entry.path))
+                            continue
+                        if parent_name and directory.name != parent_name:
                             continue
                         if not entry.is_file(follow_symlinks=False) or not fnmatch.fnmatch(
                             entry.name.lower(), pattern.lower()
@@ -325,6 +329,10 @@ def _looks_like_ivr_reached(call: CdrCall) -> bool:
     return "ivr" in last_data or "menu" in last_data
 
 
+def recent_voicemail_files(root: Path, *, limit: int = 20, strict: bool = False) -> list[Path]:
+    return _recent_tree_files(root, "msg*.txt", limit, strict=strict, parent_name="INBOX")
+
+
 def read_recent_voicemails(path: str, *, limit: int = 20, strict: bool = False) -> list[VoicemailMessage]:
     voicemail_root = Path(path)
     if not _is_dir(voicemail_root):
@@ -334,20 +342,16 @@ def read_recent_voicemails(path: str, *, limit: int = 20, strict: bool = False) 
 
     messages: list[VoicemailMessage] = []
     try:
-        message_files = ([item for item in _recent_tree_files(
-            voicemail_root, "msg*.txt", MAX_CUCM_ENTRIES_SCANNED, strict=True)
-            if item.parent.name == "INBOX"] if strict else sorted(
-            voicemail_root.glob("**/INBOX/msg*.txt"),
-            key=lambda item: item.stat().st_mtime,
-            reverse=True,
-        ))
+        message_files = recent_voicemail_files(voicemail_root, limit=limit, strict=strict)
     except OSError:
         if strict:
             raise
         return []
 
-    for message_file in message_files[:limit]:
+    for message_file in message_files:
         metadata = _read_voicemail_metadata(message_file, strict=strict)
+        if metadata is None:
+            continue
         mailbox = _mailbox_from_path(message_file)
         messages.append(
             VoicemailMessage(
@@ -460,10 +464,17 @@ def _security_log_time(line: str) -> datetime | None:
     return None
 
 
-def _read_voicemail_metadata(path: Path, *, strict: bool = False) -> dict[str, str]:
+MAX_VOICEMAIL_METADATA_BYTES = 256 * 1024
+
+
+def _read_voicemail_metadata(path: Path, *, strict: bool = False) -> dict[str, str] | None:
     metadata: dict[str, str] = {}
     try:
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        with path.open("rb") as stream:
+            raw = stream.read(MAX_VOICEMAIL_METADATA_BYTES + 1)
+        if len(raw) > MAX_VOICEMAIL_METADATA_BYTES:
+            return None
+        for line in raw.decode("utf-8", errors="replace").splitlines():
             if "=" not in line:
                 continue
             key, value = line.split("=", 1)

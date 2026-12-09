@@ -6,6 +6,7 @@ import hmac
 import json
 import logging
 import os
+import secrets
 import threading
 import time
 from datetime import datetime, timedelta
@@ -14,7 +15,7 @@ from pathlib import Path
 from urllib.parse import urlencode, urlparse
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.responses import Response, StreamingResponse
 
 from .connectors import connector_for_settings
@@ -50,7 +51,7 @@ from .pulse import (
     build_home_payload,
 )
 from .presence_history import EndpointLastActiveTracker
-from .recordings import find_recording
+from .recordings import RecordingResponse, find_recording
 from .relay import AgentRelay
 from .relay import PRESENCE_HEARTBEAT_INTERVAL_SECONDS
 from .settings import AgentSettings
@@ -117,9 +118,7 @@ internet_relay = SecureInternetRelay(
 app = FastAPI(title="PBXSense Agent", version=AGENT_VERSION)
 AGENT_STARTED_AT = time.time()
 LOCAL_WEB_COOKIE = "pbxsense_agent_local_web"
-# Browser authorization is effectively installation-lived and is renewed on
-# every HTML visit. Token rotation or clearing browser site data revokes it.
-LOCAL_WEB_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365 * 10
+LOCAL_WEB_COOKIE_MAX_AGE_SECONDS = 8 * 60 * 60
 LIVE_INTERVAL_SECONDS = 1
 LIVE_HEARTBEAT_INTERVAL_SECONDS = 10
 SNAPSHOT_POLL_INTERVAL_SECONDS = settings.snapshot_poll_seconds
@@ -150,19 +149,6 @@ WATCHDOG_INTERVAL_SECONDS = 5
 @app.middleware("http")
 async def protect_agent_responses(request: Request, call_next):
     response = await call_next(request)
-    if (
-        request.method == "GET"
-        and _wants_html(request)
-        and _has_valid_local_web_cookie(request)
-    ):
-        response.set_cookie(
-            LOCAL_WEB_COOKIE,
-            _local_web_cookie_value(),
-            max_age=LOCAL_WEB_COOKIE_MAX_AGE_SECONDS,
-            httponly=True,
-            secure=_local_web_cookie_secure(request),
-            samesite="strict",
-        )
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["Pragma"] = "no-cache"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -1298,11 +1284,15 @@ def recording(recording_id: str, request: Request):
             headers={"Content-Disposition": f'inline; filename="{safe_filename}"'},
         )
 
-    root = _recordings_path()
-    path = find_recording(root, recording_id)
+    configured_root = _recordings_path()
+    try:
+        root = Path(configured_root).resolve(strict=True) if configured_root else None
+    except (OSError, RuntimeError):
+        root = None
+    path = find_recording(str(root), recording_id) if root is not None else None
     if path is None:
         raise HTTPException(status_code=404, detail="Recording was not found in the configured root")
-    return FileResponse(path, filename=path.name)
+    return RecordingResponse(root, path)
 
 
 def _public_diagnostics(value: object, *, field: str = "") -> object:
@@ -1618,10 +1608,11 @@ async def revoke_push_device(request: Request) -> dict[str, bool]:
         _request_token(request), device_id,
     ):
         raise HTTPException(status_code=403, detail="App credential belongs to another device")
-    _credentials().revoke(device_id)
-    return {"revoked": push_relay.remove_device(
-        fcm_token=token, relay_device_id=relay_device_id
-    )}
+    def revoke() -> bool:
+        _credentials().revoke(device_id)
+        return push_relay.remove_device(fcm_token=token, relay_device_id=relay_device_id)
+
+    return {"revoked": await asyncio.to_thread(revoke)}
 
 
 async def _bounded_json_object(
@@ -2006,16 +1997,38 @@ def _has_valid_local_web_cookie(request: Request) -> bool:
     if not settings.token or not _is_trusted_request(request):
         return False
     cookie_value = request.cookies.get(LOCAL_WEB_COOKIE, "")
-    return hmac.compare_digest(cookie_value, _local_web_cookie_value())
+    return _valid_local_web_session(cookie_value)
 
 
 def _local_web_cookie_value() -> str:
-    return _credentials().cookie()
+    expires = int(time.time()) + LOCAL_WEB_COOKIE_MAX_AGE_SECONDS
+    session = f"{expires}.{secrets.token_urlsafe(24)}"
+    return f"{session}.{_local_web_session_signature(session)}"
+
+
+def _local_web_session_signature(session: str) -> str:
+    return hmac.new(
+        _credentials().cookie().encode("utf-8"),
+        b"pbxsense-local-web-session-v1\0" + session.encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _valid_local_web_session(value: str) -> bool:
+    if not value.isascii() or len(value) > 160:
+        return False
+    expires, sep, remainder = value.partition(".")
+    nonce, signature_sep, signature = remainder.partition(".")
+    if not sep or not signature_sep or not nonce or not expires.isdecimal():
+        return False
+    if int(expires) <= int(time.time()):
+        return False
+    return hmac.compare_digest(signature, _local_web_session_signature(f"{expires}.{nonce}"))
 
 
 def _local_web_csrf_value() -> str:
     return hmac.new(
-        _local_web_cookie_value().encode("utf-8"),
+        _credentials().cookie().encode("utf-8"),
         b"pbxsense-local-web-csrf",
         hashlib.sha256,
     ).hexdigest()
@@ -2072,7 +2085,7 @@ def _websocket_authorized(websocket: WebSocket) -> bool:
     client_host = websocket.client.host if websocket.client else ""
     return (
         is_private_or_loopback_host(client_host)
-        and hmac.compare_digest(cookie, _local_web_cookie_value())
+        and _valid_local_web_session(cookie)
         and _websocket_origin_allowed(websocket)
     )
 

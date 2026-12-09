@@ -1,6 +1,7 @@
 param(
-    [string]$Version = "0.6.62-beta",
-    [string]$OutputDir = ""
+    [string]$Version = "0.6.63-beta",
+    [string]$OutputDir = "",
+    [string]$PythonPath = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -17,7 +18,10 @@ Remove-Item -Recurse -Force $BuildRoot -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $BuildRoot, $OutputDir | Out-Null
 
 $Python = Get-Command py -ErrorAction SilentlyContinue
-if ($Python) {
+if ($PythonPath) {
+    $PythonExe = (Resolve-Path -LiteralPath $PythonPath).Path
+    $PythonArgs = @()
+} elseif ($Python) {
     $PythonExe = "py"
     $PythonArgs = @("-3")
 } else {
@@ -141,6 +145,9 @@ with tarfile.open(archive_path, "w:gz", format=tarfile.USTAR_FORMAT) as archive:
 '@
 
     & $PythonExe @PythonArgs $ScriptPath $RootPath $ArchivePath $Kind
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $ArchivePath -PathType Leaf)) {
+        throw "Failed to create $ArchivePath"
+    }
 }
 
 function New-SourceInstallerArchive {

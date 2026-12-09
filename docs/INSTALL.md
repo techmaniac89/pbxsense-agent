@@ -50,7 +50,8 @@ administration only: paired apps, API credentials and release-app TLS rules do
 not change.
 
 Codes work once, expire after 15 minutes and are invalidated by an Agent restart.
-After authorization, the browser keeps the existing installation-lived session.
+Administrator browser sessions expire after eight hours. This upgrade also
+expires existing browser sessions.
 If no authorized browser remains, the server administrator can rerun native
 installation or Docker setup for a fresh short-lived setup link. This does not
 require sharing or changing the long-lived `PBXSENSE_AGENT_TOKEN`.
@@ -76,11 +77,11 @@ Download the current archive and checksum from the repository's latest GitHub
 Release, verify it, and enter the extracted directory:
 
 ```bash
-curl -fLO https://github.com/techmaniac89/pbxsense-agent/releases/latest/download/PBXSenseAgent-0.6.62-beta-linux-source-installer.tar.gz
+curl -fLO https://github.com/techmaniac89/pbxsense-agent/releases/latest/download/PBXSenseAgent-0.6.63-beta-linux-source-installer.tar.gz
 curl -fLO https://github.com/techmaniac89/pbxsense-agent/releases/latest/download/SHA256SUMS.txt
 sha256sum --check --ignore-missing SHA256SUMS.txt
-tar -xzf PBXSenseAgent-0.6.62-beta-linux-source-installer.tar.gz
-cd PBXSenseAgent-0.6.62-beta-linux-source-installer
+tar -xzf PBXSenseAgent-0.6.63-beta-linux-source-installer.tar.gz
+cd PBXSenseAgent-0.6.63-beta-linux-source-installer
 ```
 
 The checksum command must report `OK` before installation. On a machine where
@@ -158,7 +159,7 @@ journalctl -u pbxsense-agent -f
 Open the setup link printed at the end of installation. It contains a separate,
 single-use browser credential that expires after 15 minutes; the durable Agent
 token is not printed. The credential is carried in a URL fragment, removed from
-browser history, and exchanged for a long-lived HttpOnly authorization. Without
+browser history, and exchanged for a eight-hour HttpOnly authorization. Without
 TLS the link uses `127.0.0.1` and must be opened on the Agent host. For setup from
 another private LAN or VPN device, configure native or reverse-proxy HTTPS and
 `PBXSENSE_AGENT_PUBLIC_URL` first.

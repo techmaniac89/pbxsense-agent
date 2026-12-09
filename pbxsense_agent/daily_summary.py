@@ -50,7 +50,7 @@ class DailySummaryTracker:
         try:
             if self.path.stat().st_size > 32 * 1024 * 1024:
                 return
-            with closing(sqlite3.connect(f"file:{self.path.as_posix()}?mode=ro", uri=True)) as db:
+            with closing(sqlite3.connect(self.path.absolute().as_uri() + "?mode=ro", uri=True)) as db:
                 row = db.execute("SELECT body FROM state WHERE id=1").fetchone()
             raw = json.loads(row[0]) if row else {}
             if not isinstance(raw, dict):
