@@ -61,7 +61,7 @@ jobs:
           queries: security-extended
 
       - name: Analyze
-        uses: github/codeql-action/analyze@24c7eb380a2dc368f2d129e4c65e51d172983a1e
+        uses: github/codeql-action/analyze@85fbd84f16fa50e45d9220231f4d97196476e3bf
 
   container-smoke:
     name: Build hardened container
