@@ -1,4 +1,11 @@
 .env
+.env.*
+*.env
+*.env.*
+.env~
+!.env.example
+relay_identity.json.backup
+.git/
 .venv/
 __pycache__/
 *.pyc

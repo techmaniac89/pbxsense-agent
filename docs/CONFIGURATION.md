@@ -1,21 +1,19 @@
-# PBXSense Agent Configuration
+# Configure PBXSense Agent
 
-Agent 0.6.24-beta no longer accepts `PBXSENSE_AGENT_TOKEN` as an app Bearer
-credential. Use the individual credential from the pairing QR. Administrator
-pages require the browser session established by the setup link. Persist
-`app_credentials.json` alongside `relay_identity.json`; both use the configured
-relay state key (or the Agent token when no separate state key is configured).
+| Installation | Where to configure the Agent |
+| --- | --- |
+| Linux service | `/etc/pbxsense-agent.env` |
+| Docker wizard | Sibling `pbxsense-config/.env` or the configured override |
+| Manual deployment | Environment variables based on [.env.example](../.env.example) |
 
-PBXSense Agent is configured with environment variables. Docker and development
-mode normally use `.env`; Linux service installs use:
+[Core settings](#core-settings) · [Endpoint access](#endpoint-access) ·
+[Recordings](#recorded-calls) · [Troubleshooting](TROUBLESHOOTING.md)
 
-```text
-/etc/pbxsense-agent.env
-```
+Keep the installation token and state key private. Preserve `app_credentials.json`
+and `relay_identity.json` with their key across upgrades. Phones authenticate
+using individual QR credentials. Administrators use the browser setup link.
 
-Use `.env.example` as the starting point.
-
-Agent 0.6.42-beta's installer detects Asterisk/FreeSWITCH history paths from PBX
+The installer detects Asterisk/FreeSWITCH history paths from PBX
 directories/configuration, preserving existing native values unless changed.
 Optional sources can be skipped instead of setting nonexistent defaults. Docker
 wizard-generated paths belong inside the Agent container and are paired with
@@ -32,7 +30,7 @@ required.
 | `PBXSENSE_AGENT_MODE` | derived | Connector mode. Usually `ami`, `freeswitch`, `yeastar`, `cucm`, or `mock`. |
 | `PBXSENSE_DISPLAY_NAME` | connector name | Friendly PBX name shown by the Agent. |
 | `PBXSENSE_TIMEZONE` | `TZ` or empty | IANA timezone matching the PBX, for history and page timestamps (for example `Europe/Athens`). |
-| `PBXSENSE_AGENT_TOKEN` | empty | Shared token for local/VPN/direct-Agent pairing and protected endpoints; it is not sent to the hosted relay. |
+| `PBXSENSE_AGENT_TOKEN` | empty | Required installation secret outside mock mode. Rotating it invalidates existing browser sessions and app credentials. |
 | `PBXSENSE_BROWSER_BOOTSTRAP_TOKEN` | generated | Installer-rotated, single-use credential printed only in the browser setup URL; it does not grant API access and expires after 15 minutes. |
 | `PBXSENSE_BROWSER_BOOTSTRAP_EXPIRES_AT` | generated | Unix expiry for the browser bootstrap credential. |
 | `PBXSENSE_BROWSER_BOOTSTRAP_STATE_PATH` | `/var/lib/pbxsense-agent/browser_bootstrap_used` | Durable consumed-credential marker that prevents reuse after an Agent restart. |
@@ -391,25 +389,20 @@ Generate or preserve a token for the Linux service file:
 sudo python3 /opt/pbxsense-agent/scripts/ensure_token.py /etc/pbxsense-agent.env
 ```
 
-The helper only fills an empty or missing `PBXSENSE_AGENT_TOKEN`. It does not
-rotate an existing token.
+The helper preserves existing installation secrets, generates missing keys
+and issues a fresh browser setup credential. Restart the service or recreate
+the container to load the updated file.
 
 ## Endpoint Access
 
-If `PBXSENSE_AGENT_TOKEN` is empty, local testing is simpler but protected Agent
-endpoints have no shared-token authentication. Production and LAN deployments
-should set a long random token. Internet Relay uses a separate per-app device
-credential and does not reuse this token.
+Set `PBXSENSE_AGENT_TOKEN` for every non-mock deployment. The installer
+generates this secret and prints a separate 15-minute, single-use setup link.
+The browser exchanges that credential for an eight-hour HttpOnly session.
+Use loopback or private HTTPS. The [trusted-LAN HTTP exception](INSTALL.md#optional-trusted-lan-http-agent-0640-beta)
+is disabled by default.
 
-Localhost, private LAN, and VPN clients must authenticate just like other
-clients. The installer prints a fragment-based browser setup URL containing a
-separate, single-use 15-minute credential; it does not print the Agent token.
-The browser removes the fragment before exchanging the credential for a
-server-expiring, eight-hour HTTP-only, same-site cookie. Plain HTTP setup is accepted
-only from loopback; private LAN and VPN browser setup requires HTTPS. Normal
-HTTP and WebSocket routes reject query-string token authentication.
-The pairing page embeds the token in its QR payload so the app can authenticate
-`/home`, `/live`, diagnostics, recordings, and push-device registration:
+Pair each phone through the authorized browser. Regular HTTP and WebSocket
+requests reject query-string tokens. [Review the access policy](SECURITY.md).
 
 Use `PBXSENSE_ACCESS_HOST=<agent-host>` when invoking an installer if automatic
 host detection would print an unsuitable address.

@@ -1,6 +1,11 @@
 # PBXSense Agent Troubleshooting
 
-Start with the Agent landing page:
+Start with [service health](#service-health). For browser authorization,
+use the [setup link or an access code](INSTALL.md#authorize-a-new-pc).
+For the examples below, substitute your Agent hostname and use HTTPS when
+configured. Use the same Compose files and environment path as your installer.
+
+Open the Agent landing page:
 
 ```text
 http://<agent-host>:8765/
@@ -158,17 +163,8 @@ If `/pair` opens locally but not from another device:
 sudo PBXSENSE_ACCESS_HOST=<agent-host> sh ./scripts/install_debian.sh
 ```
 
-If the token is missing, generate one:
-
-```bash
-python3 scripts/ensure_token.py .env
-```
-
-For Linux service installs, the token is in:
-
-```text
-/etc/pbxsense-agent.env
-```
+If browser authorization expired, request a fresh code from an authorized
+browser or rerun the installer. Keep the installation token private.
 
 If the pairing page says **Local pairing ready**, the Agent deliberately fell
 back to a local-only QR because cloud relay activation was unavailable. The page

@@ -1,4 +1,10 @@
 .env
+.env.*
+*.env
+*.env.*
+.env~
+!.env.example
+relay_identity.json.backup
 # Installation-specific read-only PBX host paths; never publish these.
 docker/docker-compose.detected.yml
 CODEX.md

@@ -1,11 +1,18 @@
 # PBXSense Agent Connectors
 
-PBXSense Agent is open source so PBX support should be easy to extend without
-changing the PBXSense app.
+Start with [installation](INSTALL.md) to connect a PBX. Use this guide to
+interpret availability, identify optional inputs and develop connectors.
 
-A connector observes one PBX family and translates it into PBXSense concepts.
-The app should not know whether the source is Asterisk, FreeSWITCH, CUCM, or
-something else.
+| Connector | Live source | Optional history or limitations |
+| --- | --- | --- |
+| Asterisk | AMI | CDR CSV, voicemail spool, recordings and security log |
+| Grandstream | UCM AMI | File access varies by model and firmware |
+| FreeSWITCH | ESL | JSON CDR, voicemail metadata and recordings |
+| Yeastar P-Series | OpenAPI | API permissions control history, voicemail and recording access |
+| CUCM | AXL, RIS and optional JTAPI | CDR/CMR exports. Base CUCM lacks queue, voicemail and recording sources. |
+| Mock | Synthetic observations | Local demonstrations and tests |
+
+## Connector responsibilities
 
 Connectors live inside this agent repository under `pbxsense_agent/`. They are
 responsible for PBX-specific access, authentication, parsing, and diagnostics.

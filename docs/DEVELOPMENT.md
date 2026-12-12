@@ -8,13 +8,13 @@ normalizes PBX data for the PBXSense app.
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-pip install -r requirements.txt
+python -m pip install --require-hashes -r requirements.lock
 ```
 
 Run in mock mode:
 
 ```bash
-PBXSENSE_AGENT_MODE=mock uvicorn pbxsense_agent.main:app --host 0.0.0.0 --port 8765 --reload
+PBXSENSE_AGENT_MODE=mock uvicorn pbxsense_agent.main:app --host 127.0.0.1 --port 8765 --reload
 ```
 
 Open:
@@ -27,12 +27,9 @@ http://127.0.0.1:8765/home
 
 ```bash
 . .venv/bin/activate
-PBXSENSE_AGENT_MODE=ami \
-ASTERISK_AMI_HOST=127.0.0.1 \
-ASTERISK_AMI_PORT=5038 \
-ASTERISK_AMI_USERNAME=pbxsense \
-ASTERISK_AMI_PASSWORD=your-secret \
-  uvicorn pbxsense_agent.main:app --host 0.0.0.0 --port 8765 --reload
+# Supply AMI credentials and Agent secrets through your environment first.
+PBXSENSE_PBX_TYPE=asterisk PBXSENSE_AGENT_MODE=ami \
+  python -m uvicorn pbxsense_agent.main:app --host 127.0.0.1 --port 8765
 ```
 
 ## Running Tests
@@ -80,7 +77,6 @@ The PBXSense app should consume the Agent, not PBX internals:
 ```text
 GET /home
 WS  /live
-GET /pair
 GET /diagnostics
 GET /recordings/{recording-id}
 POST /push/devices
@@ -88,7 +84,7 @@ GET /push/devices/status
 POST /push/devices/revoke
 ```
 
-The app should not talk directly to AMI, ESL, ARI, SIP, SSH, or raw PBX logs.
+The administrator browser opens `GET /pair` to issue the QR. The app should not talk directly to AMI, ESL, ARI, SIP, SSH, or raw PBX logs.
 
 ## Runtime Data Flow
 
@@ -226,7 +222,8 @@ security workflow audits both hashed dependency locks, runs CodeQL's extended
 Python queries, builds the production container, and verifies its configured
 runtime user is non-root. Keep every action pinned to a full commit SHA; accept
 Dependabot action updates only after reviewing the upstream release and commit.
-# Reliability contract (Agent 0.6.27-beta / Relay 0.5.21)
+
+## Reliability contract
 
 Encrypted relay snapshots preserve `connection.kind=reconnecting` when the PBX
 is unavailable. The additive `connection.transport=internetRelay` describes the
@@ -249,7 +246,7 @@ checkpointing, a retry can repeat it. Stable notification IDs/tags limit visible
 duplicates; FCM acceptance does not prove delivery to the handset. No database
 transaction can atomically commit an external FCM send.
 
-## Collection and backend concurrency (0.6.27-beta / Relay 0.5.21)
+## Collection and backend concurrency
 
 The collector exclusively owns connector/history/tracker mutation, but does not
 hold the snapshot publication lock while doing I/O. Readers continue to use the

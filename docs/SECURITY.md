@@ -1,6 +1,20 @@
 # PBXSense Agent Security
 
-### New-browser authorization
+## Report a vulnerability
+
+Keep security details out of public issues and pull requests. Use **Report a
+vulnerability** on the [repository security page](https://github.com/techmaniac89/pbxsense-agent/security)
+if available. Otherwise, request a private contact from the maintainer without
+disclosing the issue. Include the affected version, deployment type, impact
+and a minimal reproduction using synthetic data. Omit credentials, pairing
+links, recordings, caller information and raw diagnostics.
+
+If a configuration file was published, treat its real credentials as exposed.
+Revoke or rotate them at the issuing systems. Preserve a protected backup
+before changing storage keys. Existing encrypted identity files require the
+matching key. Removing the file from a branch leaves older revisions accessible.
+
+## New-browser authorization
 
 Agent 0.6.38-beta provides a non-sensitive authorization page for browser GET
 requests denied administrator access. JSON/API errors remain unchanged.
@@ -145,10 +159,10 @@ single-use credential that expires after 15 minutes; they never print the
 installation-wide Agent token. The credential is carried in the URL fragment,
 which is never sent in the HTTP request and is removed from browser history
 before a Bearer-authenticated session exchange. Its consumed hash is persisted
-under the Agent data directory so an Agent restart cannot reuse it. Plain HTTP
-setup is restricted to loopback; private LAN and VPN setup requires HTTPS.
-Successful access creates a server-expiring, eight-hour HttpOnly, SameSite=Strict
-cookie. HTTPS Agent origins also mark the cookie `Secure`.
+under the Agent data directory so an Agent restart cannot reuse it. By default,
+use loopback HTTP or private HTTPS. The [trusted-LAN exception](INSTALL.md#optional-trusted-lan-http-agent-0640-beta)
+requires explicit configuration. The server enforces an eight-hour expiry
+on the HttpOnly, SameSite=Strict cookie. HTTPS Agent origins also mark the cookie `Secure`.
 
 When a token is set, every protected HTTP and `/live` request must authenticate,
 including requests from localhost, a private LAN, or a VPN. Protected HTTP

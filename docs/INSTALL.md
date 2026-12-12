@@ -1,101 +1,46 @@
-# PBXSense Agent Install Guide
+# Install PBXSense Agent
 
-## Authorize a new PC
+Choose [systemd](#linux-service-install) for a Linux service or
+[Docker Compose](#docker-compose-install) for a container. Prepare a dedicated
+PBX account and restrict management ports to the Agent host. See the
+[connector guide](CONNECTORS.md) for available features.
 
-A new browser now shows an authorization page instead of a raw token error.
-On an already-authorized PC, open Agent home and choose **Authorize another
-browser**, then **Create access code**. Share the code only with someone who
-should have full administrator access. On the new PC, open `/session` and enter
-the code over private HTTPS or a loopback SSH tunnel.
+[Download](#download-and-verify) · [Authorize a browser](#authorize-a-new-pc) ·
+[Upgrade](#upgrading) · [Uninstall](#linux-service-uninstall) · [Troubleshooting](TROUBLESHOOTING.md)
 
-For an SSH tunnel, run `ssh -L 8765:127.0.0.1:8765 user@agent-host` on the new PC,
-then open `http://localhost:8765/session` while the tunnel is running. Substitute
-your server username/host. Plain LAN HTTP shows guidance but never accepts a
-code by default. The existing installer setup links still work over protected transport.
+## Download and verify
 
-### Optional trusted-LAN HTTP (Agent 0.6.40-beta)
+Run these commands in Bash on Linux from a writable directory. They create a
+fresh directory, verify the selected archive against its release checksum and
+extract the files there. Stop if any command fails.
 
-No reverse proxy is required. Customers who deliberately accept unencrypted
-administrator access on a trusted private LAN can set:
-
-```dotenv
-PBXSENSE_TRUSTED_LAN_HTTP=true
+```bash
+archive=PBXSenseAgent-0.6.64-beta-linux-source-installer.tar.gz
+release=https://github.com/techmaniac89/pbxsense-agent/releases/download/agent-v0.6.64-beta
+mkdir pbxsense-agent &&
+cd pbxsense-agent &&
+curl -fLO "$release/$archive" &&
+curl -fLO "$release/SHA256SUMS.txt" &&
+awk -v file="$archive" '$2 == file {print}' SHA256SUMS.txt | sha256sum --check - &&
+tar -xzf "$archive"
 ```
 
-The native/Docker setup wizard offers this option, disabled by default, and
-prints a LAN setup link when enabled without TLS. Existing installations can
-add it to `.env` (Docker) or `/etc/pbxsense-agent.env` (native). Generate a fresh
-browser setup code using `python3 scripts/ensure_token.py .env` from the source
-folder (substitute the native env path if applicable). Recreate Docker using
-the same Compose files/options as usual; restarting alone does not load changed
-environment values. Restart the native service after changing its env file.
-If a custom Compose file lists environment variables individually instead of
-using `env_file`, include the new variable there too.
-
-Within 15 minutes, open `http://<Agent-LAN-IP>:8765/session` and enter the new
-`PBXSENSE_BROWSER_BOOTSTRAP_TOKEN` value, not `PBXSENSE_AGENT_TOKEN`. Use your
-configured port if different. Codes remain single-use. An already-authorized
-browser can instead create a code through **Authorize a browser**.
-
-Only RFC1918 IPv4 and IPv6 ULA peer addresses qualify for the HTTP opt-in;
-public, link-local and reserved/documentation addresses remain blocked. The page
-shows an explicit warning. HTTP setup codes AND subsequent admin cookies can be
-intercepted by anyone able to observe the network. Never port-forward this
-Agent or publish it through an Internet-facing proxy; a private proxy peer is
-not proof that its downstream users are private. Restrict access at the firewall.
-Turning the option off prevents new LAN-HTTP authorization, but does not revoke
-previously issued browser cookies. Clear site data or rotate the administrator
-credential when responding to a suspected compromise. This setting is browser
-administration only: paired apps, API credentials and release-app TLS rules do
-not change.
-
-Codes work once, expire after 15 minutes and are invalidated by an Agent restart.
-Administrator browser sessions expire after eight hours. This upgrade also
-expires existing browser sessions.
-If no authorized browser remains, the server administrator can rerun native
-installation or Docker setup for a fresh short-lived setup link. This does not
-require sharing or changing the long-lived `PBXSENSE_AGENT_TOKEN`.
-
-This guide covers the supported ways to run PBXSense Agent near a PBX.
-
-Keep `/var/lib/pbxsense-agent` persistent across updates and container recreation.
-Agent 0.6.39-beta adds `daily_summary.sqlite3` there alongside existing identity
-and app state. Losing it does not remove pairing, but resets daily Moment/volume
-learning; a fresh mid-day install cannot certify a complete day. A preserved
-database retains counts, while a long stop still invalidates coverage.
-
-Use the Linux service installer for most production deployments. Use Docker
-Compose when the PBX is already containerized or when container lifecycle
-management is preferred. Use development mode only for local testing.
+The checksum must report `OK`. The archive contains `scripts/` and `docs/`
+directly at its root. Continue from the directory you just created.
+If you already have a source checkout, start from its root and skip the download.
+For build provenance, see [release verification](SECURITY.md).
 
 ## Linux Service Install
 
-Run the installer on the PBX host, or on a small Linux machine that can reach
-the PBX connector.
-
-Download the current archive and checksum from the repository's latest GitHub
-Release, verify it, and enter the extracted directory:
+On Debian, Ubuntu or Raspberry Pi OS, run
 
 ```bash
-curl -fLO https://github.com/techmaniac89/pbxsense-agent/releases/latest/download/PBXSenseAgent-0.6.64-beta-linux-source-installer.tar.gz
-curl -fLO https://github.com/techmaniac89/pbxsense-agent/releases/latest/download/SHA256SUMS.txt
-sha256sum --check --ignore-missing SHA256SUMS.txt
-tar -xzf PBXSenseAgent-0.6.64-beta-linux-source-installer.tar.gz
-cd PBXSenseAgent-0.6.64-beta-linux-source-installer
-```
-
-The checksum command must report `OK` before installation. On a machine where
-the repository was cloned or copied directly, start from its root instead.
-
-```bash
-cd pbxsense-agent
 sudo sh ./scripts/install_debian.sh
 ```
 
-For Fedora, RHEL, Rocky Linux, AlmaLinux, or another `dnf`-based distribution:
+For Fedora, RHEL, Rocky Linux, AlmaLinux or another distribution with DNF, run
 
 ```bash
-cd pbxsense-agent
 sudo sh ./scripts/install_fedora.sh
 ```
 
@@ -159,7 +104,7 @@ journalctl -u pbxsense-agent -f
 Open the setup link printed at the end of installation. It contains a separate,
 single-use browser credential that expires after 15 minutes; the durable Agent
 token is not printed. The credential is carried in a URL fragment, removed from
-browser history, and exchanged for a eight-hour HttpOnly authorization. Without
+browser history, and exchanged for an eight-hour HttpOnly authorization. Without
 TLS the link uses `127.0.0.1` and must be opened on the Agent host. For setup from
 another private LAN or VPN device, configure native or reverse-proxy HTTPS and
 `PBXSENSE_AGENT_PUBLIC_URL` first.
@@ -235,6 +180,77 @@ The token lives in:
 ```text
 /etc/pbxsense-agent.env
 ```
+
+## Authorize a new PC
+
+For your first browser, use the single-use setup link printed by the installer.
+On an already-authorized PC, open Agent home and choose **Authorize another
+browser**, then **Create access code**. Share the code only with someone who
+should have full administrator access. On the new PC, open `/session` and enter
+the code over private HTTPS or a loopback SSH tunnel.
+
+For an SSH tunnel, run `ssh -L 8765:127.0.0.1:8765 user@agent-host` on the new PC,
+then open `http://localhost:8765/session` while the tunnel is running. Substitute
+your server username/host. Plain LAN HTTP shows guidance but never accepts a
+code by default. The existing installer setup links still work over protected transport.
+
+### Optional trusted-LAN HTTP (Agent 0.6.40-beta)
+
+No reverse proxy is required. Customers who deliberately accept unencrypted
+administrator access on a trusted private LAN can set:
+
+```dotenv
+PBXSENSE_TRUSTED_LAN_HTTP=true
+```
+
+The native/Docker setup wizard offers this option, disabled by default, and
+prints a LAN setup link when enabled without TLS. Existing installations can
+add it to the wizard's sibling `pbxsense-config/.env` (Docker) or
+`/etc/pbxsense-agent.env` (native). Run `python3 scripts/ensure_token.py`
+with the actual environment file path as its argument. Recreate Docker using
+the same Compose files/options as usual; restarting alone does not load changed
+environment values. Restart the native service after changing its env file.
+If a custom Compose file lists environment variables individually instead of
+using `env_file`, include the new variable there too.
+
+Within 15 minutes, open `http://<Agent-LAN-IP>:8765/session` and enter the new
+`PBXSENSE_BROWSER_BOOTSTRAP_TOKEN` value, not `PBXSENSE_AGENT_TOKEN`. Use your
+configured port if different. Codes remain single-use. An already-authorized
+browser can instead create a code through **Authorize a browser**.
+
+Only RFC1918 IPv4 and IPv6 ULA peer addresses qualify for the HTTP opt-in;
+public, link-local and reserved/documentation addresses remain blocked. The page
+shows an explicit warning. HTTP setup codes AND subsequent admin cookies can be
+intercepted by anyone able to observe the network. Never port-forward this
+Agent or publish it through an Internet-facing proxy; a private proxy peer is
+not proof that its downstream users are private. Restrict access at the firewall.
+Turning the option off prevents new LAN-HTTP authorization, but does not revoke
+previously issued browser cookies. Clear site data or rotate the administrator
+credential when responding to a suspected compromise. This setting is browser
+administration only: paired apps, API credentials and release-app TLS rules do
+not change.
+
+Codes work once, expire after 15 minutes and are invalidated by an Agent restart.
+Administrator browser sessions expire after eight hours. Upgrades from versions before 0.6.63-beta require fresh browser authorization.
+If no authorized browser remains, the server administrator can rerun native
+installation or Docker setup for a fresh short-lived setup link. This does not
+require sharing or changing the long-lived `PBXSENSE_AGENT_TOKEN`.
+
+## Upgrading
+
+1. Save a private backup of the configuration and persistent data together.
+   For systemd these normally live in `/etc/pbxsense-agent.env` and
+   `/var/lib/pbxsense-agent`. For Docker, preserve the sibling
+   `pbxsense-config` directory, named volumes and Compose project name.
+   Stop the Agent or use a consistent snapshot while copying live databases.
+2. Extract the verified release in a fresh directory. For Docker, keep the same
+   parent as the existing configuration or set `PBXSENSE_DOCKER_CONFIG_DIR`.
+3. Rerun your original installer or Docker wizard. Check the detected paths
+   and existing values before accepting them. Keep the state key and identity
+   files together to preserve pairing and daily summaries.
+4. Check [readiness](TROUBLESHOOTING.md#service-health), sign in and confirm
+   a test call appears. For rollback, retain the previous package and its
+   matching configuration and data backup.
 
 ## Linux Service Uninstall
 
@@ -551,7 +567,9 @@ token, and presents the same connector-specific questions as the native Linux
 installers. It then offers to build and start the Agent. Existing administrator
 values remain the defaults when the wizard is run again.
 
-If you choose not to start it in the wizard, run:
+If you defer startup, use the exact command printed by the wizard, including
+the external environment file and discovered mounts. The examples below are
+for manual setups with a source-root `.env` file. For Asterisk, run
 
 ```bash
 docker compose --env-file .env -f docker/docker-compose.yml \
@@ -743,25 +761,6 @@ volumes:
   - ./asterisk/spool:/var/spool/asterisk:ro
 ```
 
-## Local Development Run
+## Local development
 
-Use mock mode for local development:
-
-```bash
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -r requirements.txt
-PBXSENSE_AGENT_MODE=mock uvicorn pbxsense_agent.main:app --host 0.0.0.0 --port 8765 --reload
-```
-
-Run against local AMI without installing the service:
-
-```bash
-. .venv/bin/activate
-PBXSENSE_AGENT_MODE=ami \
-ASTERISK_AMI_HOST=127.0.0.1 \
-ASTERISK_AMI_PORT=5038 \
-ASTERISK_AMI_USERNAME=pbxsense \
-ASTERISK_AMI_PASSWORD=your-secret \
-  uvicorn pbxsense_agent.main:app --host 0.0.0.0 --port 8765 --reload
-```
+See [local setup and mock mode](DEVELOPMENT.md#local-setup).
