@@ -14,7 +14,6 @@ from pbxsense_agent.freeswitch import FreeSwitchClient, FreeSwitchError
 from pbxsense_agent.connectors import MockConnector
 from pbxsense_agent.settings import AgentSettings
 from pbxsense_agent.snapshot_runtime import SnapshotRuntime
-from push_relay.backend_worker import backend_worker
 from starlette.requests import Request
 
 
@@ -98,82 +97,3 @@ class ConcurrencyDeadlineTest(unittest.TestCase):
             release.set()
             if worker:
                 worker.join(2)
-
-    def test_backend_work_does_not_block_event_loop(self):
-        entered, release = threading.Event(), threading.Event()
-        @backend_worker
-        async def endpoint(value: int) -> int:
-            entered.set()
-            release.wait(2)
-            return value
-        async def scenario():
-            task = asyncio.create_task(endpoint(7))
-            try:
-                for _ in range(100):
-                    if entered.is_set():
-                        break
-                    await asyncio.sleep(0.01)
-                self.assertTrue(entered.is_set())
-                self.assertFalse(task.done())
-                release.set()
-                self.assertEqual(await task, 7)
-            finally:
-                release.set()
-                await task
-        asyncio.run(scenario())
-
-    def test_all_async_routes_use_backend_workers_not_middleware(self):
-        from push_relay.routes import ROUTES
-        registered_names = {name for _, _, name, _ in ROUTES}
-        tree = ast.parse(Path("push_relay/app.py").read_text(encoding="utf-8"))
-        checked = set()
-        for node in tree.body:
-            if not isinstance(node, ast.AsyncFunctionDef):
-                continue
-            if node.name in registered_names:
-                self.assertTrue(any(isinstance(d, ast.Name) and d.id == "backend_worker" for d in node.decorator_list), node.name)
-                checked.add(node.name)
-        self.assertEqual(checked, registered_names - {"health"})
-
-    def test_request_stream_is_consumed_on_original_loop(self):
-        reader_threads = []
-        async def receive():
-            reader_threads.append(threading.get_ident())
-            return {"type": "http.request", "body": b"body", "more_body": False}
-        @backend_worker
-        async def endpoint(request: Request) -> bytes:
-            self.assertNotEqual(threading.get_ident(), original_thread)
-            return await request.body()
-        original_thread = threading.get_ident()
-        request = Request({"type": "http", "method": "POST", "path": "/", "headers": []}, receive)
-        self.assertEqual(asyncio.run(endpoint(request)), b"body")
-        self.assertEqual(reader_threads, [original_thread])
-        self.assertIs(inspect.signature(endpoint).parameters["request"].annotation, Request)
-
-    def test_backend_pool_never_exceeds_16_active_jobs(self):
-        active, maximum = [0], [0]
-        lock = threading.Lock()
-        release = threading.Event()
-        @backend_worker
-        async def endpoint() -> None:
-            with lock:
-                active[0] += 1
-                maximum[0] = max(maximum[0], active[0])
-            release.wait(2)
-            with lock:
-                active[0] -= 1
-        async def scenario():
-            tasks = [asyncio.create_task(endpoint()) for _ in range(20)]
-            try:
-                for _ in range(100):
-                    with lock:
-                        count = active[0]
-                    if count == 16:
-                        break
-                    await asyncio.sleep(0.01)
-                self.assertEqual(count, 16)
-                self.assertLessEqual(maximum[0], 16)
-            finally:
-                release.set()
-                await asyncio.gather(*tasks)
-        asyncio.run(scenario())

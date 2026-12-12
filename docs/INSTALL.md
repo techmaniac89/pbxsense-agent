@@ -15,8 +15,8 @@ fresh directory, verify the selected archive against its release checksum and
 extract the files there. Stop if any command fails.
 
 ```bash
-archive=PBXSenseAgent-0.6.64-beta-linux-source-installer.tar.gz
-release=https://github.com/techmaniac89/pbxsense-agent/releases/download/agent-v0.6.64-beta
+archive=PBXSenseAgent-0.6.65-beta-linux-source-installer.tar.gz
+release=https://github.com/techmaniac89/pbxsense-agent/releases/download/agent-v0.6.65-beta
 mkdir pbxsense-agent &&
 cd pbxsense-agent &&
 curl -fLO "$release/$archive" &&

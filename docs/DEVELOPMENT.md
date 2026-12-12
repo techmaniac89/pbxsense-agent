@@ -213,7 +213,7 @@ published as normal GitHub Releases so server installers remain easy to find.
 The workflow also supports a manual retry through `workflow_dispatch`.
 
 Run `python scripts/check_contract.py` before packaging. Release and security CI
-also run it automatically; it rejects mismatched Agent/Relay versions, installer
+also run it automatically; it rejects mismatched Agent versions, installer
 filenames, documented environment defaults, and release documentation.
 
 Release CI also publishes a CycloneDX dependency SBOM and creates GitHub
@@ -296,43 +296,6 @@ deduplication and endpoint incident transitions. Its state and time are supplied
 by the caller, and synchronous event callbacks preserve the original durable
 queue write points. Enrollment, outbox limits, persistence and delivery remain
 in `AgentRelay`. Notification timers, wording and public contracts are unchanged.
-
-Relay 0.5.22 separates signed-request cryptographic verification into
-`push_relay/request_auth.py`. Firebase identity lookup, nonce replay claims and
-presence updates remain in the application in their original order. The new
-module is independently tested and copied into the Cloud Run image; deployment
-is separate from Agent/app updates. See the architecture stages for scope.
-
-Relay 0.5.23 extracts event notification coordination into
-`push_relay/notification_delivery.py`. Database quota/lease transactions remain
-in `app.py`, and synchronous callbacks preserve checkpoint, cleanup and usage
-reporting order. The component is independently tested without Firebase.
-Agent-status sending is not moved in this step; its shared token helper is.
-
-Relay 0.5.24 moves Agent-status sending into `AgentStatusDelivery` and
-notification outcome counters into `NotificationUsageRecorder`. Identity lookup,
-heartbeat state transitions, daily usage aggregation and event quota ownership
-remain in the application. Injected services permit focused tests without
-Firebase; public payloads, preference semantics and write order are unchanged.
-
-Relay 0.5.25 separates `UsageAccounting` and pure dashboard rendering. Database
-and clock dependencies are injected into accounting; the renderer consumes the
-existing report with a version and cost callback. UTC rollover/archive paths,
-counter fields, daily bounds and display sections are preserved. Cost formulas,
-report query orchestration and administrator authentication stay in `app.py`.
-
-Relay 0.5.26 moves report query orchestration into `UsageReporter` and cost
-configuration/formulas into `RelayCostModel`. Existing query/output limits,
-report fields, environment variables, units and projection rules are retained.
-Administrator authorization stays at the route boundary. These modules can be
-tested without Firebase initialization; both are included in the relay image.
-
-Relay 0.5.27 completes the local cloud-boundary extraction: `routes.py` registers
-the existing handlers without changing their signatures/workers, while
-`RelayAuthentication` owns identity/replay/device/ticket/admin coordination.
-Domain operations, middleware and quota/delivery transactions remain in
-`app.py`. The 21-route contract and unauthorized request paths are tested with
-mocked cloud services. Deployment and real-device verification remain separate.
 
 Agent 0.6.33-beta completes the local snapshot-domain extraction with
 `HistoryCollector` and `SignalCollector`. Named history records and fingerprints

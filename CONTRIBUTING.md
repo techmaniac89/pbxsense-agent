@@ -1,8 +1,8 @@
 # Contributing to PBXSense Agent
 
 Start with [support](SUPPORT.md) for bug reports. Discuss significant changes
-with the maintainer before starting work. This repository has no published
-license file. Confirm contribution and reuse terms with the maintainer.
+with the maintainer before starting work. Submit only work you have the right
+to contribute under the [Mozilla Public License 2.0](LICENSE).
 
 ## Prepare a change
 

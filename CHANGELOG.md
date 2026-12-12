@@ -2,6 +2,10 @@
 
 Selected changes for operators. See [GitHub Releases](https://github.com/techmaniac89/pbxsense-agent/releases) for packages, checksums and full release notes.
 
+## 0.6.65-beta
+
+- Include the MPL 2.0 license in Agent distributions. The hosted relay backend now lives separately; pairing and relay settings are unchanged.
+
 ## 0.6.64-beta
 
 - Refreshing a pending relay QR reuses its app credential and original expiry.

@@ -32,16 +32,14 @@ def env_default(name: str) -> str:
 
 def main() -> None:
     agent_version = assignment("pbxsense_agent/version.py", "AGENT_VERSION")
-    relay_version = assignment("push_relay/app.py", "RELAY_VERSION")
     package = f"PBXSenseAgent-{agent_version}-linux-source-installer.tar.gz"
 
     for path in ("README.md", "docs/INSTALL.md", "docs/SECURITY.md"):
         require(path, package)
     require("README.md", f"current Agent release is `{agent_version}`")
     require("packaging/linux/build_release.ps1", f'[string]$Version = "{agent_version}"')
-    require("push_relay/README.md", f"Relay service `{relay_version}`")
-    require("docs/TROUBLESHOOTING.md", f"relay reports service `{relay_version}`")
 
+    require("LICENSE", "Mozilla Public License Version 2.0")
     settings = read("pbxsense_agent/settings.py")
     expected_defaults = {
         "PBXSENSE_SNAPSHOT_POLL_SECONDS": "1",
@@ -66,7 +64,7 @@ def main() -> None:
         if field and not re.search(rf"{field}: (?:float|int) = {re.escape(expected)}\b", settings):
             raise AssertionError(f"pbxsense_agent/settings.py default for {field} is not {expected}")
 
-    print(f"Agent contract OK: {agent_version}; Relay {relay_version}")
+    print(f"Agent contract OK: {agent_version}")
 
 
 if __name__ == "__main__":

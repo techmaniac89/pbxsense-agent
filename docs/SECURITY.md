@@ -221,7 +221,7 @@ consumers can verify provenance with:
 
 ```bash
 gh attestation verify \
-  PBXSenseAgent-0.6.64-beta-linux-source-installer.tar.gz \
+  PBXSenseAgent-0.6.65-beta-linux-source-installer.tar.gz \
   --repo techmaniac89/pbxsense-agent
 ```
 

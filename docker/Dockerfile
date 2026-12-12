@@ -11,6 +11,7 @@ WORKDIR /app
 
 COPY --from=jtapi-java /opt/java/openjdk /opt/java/openjdk
 
+COPY LICENSE .
 COPY requirements.lock .
 RUN apt-get update \
   && apt-get install -y --no-install-recommends curl \

@@ -308,87 +308,10 @@ class MainRouteStructureTest(unittest.TestCase):
 
         self.assertIn('payload["connection"]["pushRelayAgentId"]', source)
 
-    def test_relay_supports_scoped_app_push_registration(self) -> None:
-        source = Path("push_relay/app.py").read_text(encoding="utf-8")
-
-        self.assertIn(
-            '("POST", "/v1/agents/{agent_id}/devices/{device_id}/registration", "register_own_device", None)',
-            Path("push_relay/routes.py").read_text(encoding="utf-8"),
-        )
-        self.assertIn("_authenticate_relay_device(agent_id, device_id, request)", source)
-        self.assertIn('return {"delivered": True, "deviceId": device_id}', source)
-
-    def test_push_relay_has_cost_and_enrollment_guardrails(self) -> None:
-        source = Path("push_relay/app.py").read_text(encoding="utf-8")
-        source += Path("push_relay/usage_report.py").read_text(encoding="utf-8")
-        routes = Path("push_relay/routes.py").read_text(encoding="utf-8")
-
-        self.assertIn("PBXSENSE_RELAY_ENROLLMENT_MODE", source)
-        self.assertIn('"/v1/internal/enrollment-tickets"', routes)
-        self.assertIn("MAX_DEVICES_PER_AGENT", source)
-        self.assertIn("MAX_EVENTS_PER_AGENT_PER_HOUR", source)
-        self.assertIn("MAX_AGENTS_PER_ACCOUNT", source)
-        self.assertIn("def _consume_durable_event_quota", source)
-        self.assertIn("@firestore.transactional\ndef _increment_durable_quota", source)
-        self.assertIn('"PBXSENSE_RELAY_ENROLLMENT_MODE", "closed"', source)
-        self.assertIn("MAX_SECURE_SNAPSHOT_BYTES", source)
-        self.assertIn("Request rate limit exceeded", source)
-        self.assertIn('"activation:"', source)
-        self.assertIn("limit=12", source)
-        self.assertIn("_verify_public_key_request(public_key, request)", source)
-        self.assertIn('("GET", "/v1/internal/usage", "relay_usage", None)', routes)
-        self.assertIn('("GET", "/admin/usage", "usage_dashboard", HTMLResponse)', routes)
-        self.assertIn("def _usage_update", source)
-        accounting = Path("push_relay/usage_accounting.py").read_text(encoding="utf-8")
-        self.assertIn('db.collection("usageDaily")', accounting)
-        self.assertIn("usageArchivedDate", accounting)
-        self.assertIn("PBXSENSE_RELAY_REMOTE_APP_POLL_SECONDS", source)
-        self.assertIn('"privacy": "Agent identifiers are one-way hashes;', source)
-
-    def test_relay_operations_dashboard_exposes_actionable_safe_metrics(self) -> None:
-        source = Path("push_relay/app.py").read_text(encoding="utf-8")
-        source += Path("push_relay/usage_report.py").read_text(encoding="utf-8")
-        source += Path("push_relay/usage_dashboard.py").read_text(encoding="utf-8")
-
-        self.assertIn("def _record_notification_usage", source)
-        self.assertIn("notificationAccepted", source)
-        self.assertIn("notificationFailed", source)
-        self.assertIn("notificationLatencyMs", source)
-        self.assertIn("remoteSnapshotUnavailable", source)
-        self.assertIn('db.collection("relayOperations")', source)
-        self.assertIn("lastHeartbeatSweepAt", source)
-        self.assertIn("quotaWarningAgents", source)
-        self.assertIn("appsExpiringSoon", source)
-        self.assertIn("snapshotCapableApps", source)
-        self.assertIn("Workload proxy", source)
-        self.assertIn("before free tier, discounts, taxes", source)
-        self.assertIn("Push acceptance is Firebase acceptance", source)
-
-    def test_relay_mutations_are_atomic_replay_safe_and_secret_separated(self) -> None:
-        source = Path("push_relay/app.py").read_text(encoding="utf-8")
-        source += Path("push_relay/authentication.py").read_text(encoding="utf-8")
+    def test_agent_signs_relay_requests(self):
         agent = Path("pbxsense_agent/relay_transport.py").read_text(encoding="utf-8")
-
-        self.assertIn("@firestore.transactional\ndef _claim_activation_transaction", source)
-        self.assertIn("@firestore.transactional\ndef _register_agent_device_transaction", source)
-        self.assertIn("self.require_replay_protected_signature(agent_id, agent, request)", source)
-        self.assertIn("Replayed secure Agent request", source)
-        self.assertIn("PBXSENSE_RELAY_TICKET_SECRET must differ", source)
-        self.assertIn("_admin_cookie_value()", source)
-        self.assertIn("hops[-2]", source)
-        self.assertIn("async for chunk in request.stream()", source)
         self.assertIn('"X-PBXSense-Nonce": nonce', agent)
         self.assertIn('"X-PBXSense-Signature-V2"', agent)
-
-    def test_push_relay_deduplicates_tokens_and_tags_notification_episodes(self) -> None:
-        source = Path("push_relay/app.py").read_text(encoding="utf-8")
-        delivery = Path("push_relay/notification_delivery.py").read_text(encoding="utf-8")
-
-        self.assertIn("def _unique_devices_by_token", delivery)
-        self.assertGreaterEqual((source + delivery).count("_unique_devices_by_token(["), 2)
-        self.assertIn('"notificationId": event_id', delivery)
-        self.assertIn('_optional_identifier(event.get("notificationTag")) or event_id', source)
-        self.assertIn("messaging.AndroidNotification(tag=notification_tag)", delivery)
 
     def test_live_websocket_sends_quiet_heartbeats(self) -> None:
         source = Path("pbxsense_agent/main.py").read_text(encoding="utf-8")
@@ -406,11 +329,8 @@ class MainRouteStructureTest(unittest.TestCase):
 
     def test_paired_apps_show_recent_secure_relay_presence(self) -> None:
         agent_source = Path("pbxsense_agent/main.py").read_text(encoding="utf-8")
-        relay_source = Path("push_relay/app.py").read_text(encoding="utf-8")
 
         self.assertIn('"Connection": "Connected now"', agent_source)
-        self.assertIn('"connectedNow": (', relay_source)
-        self.assertIn('"lastConnectedAt": firestore.SERVER_TIMESTAMP', relay_source)
 
     def test_pair_page_detects_internet_only_registration(self) -> None:
         source = Path("pbxsense_agent/main.py").read_text(encoding="utf-8")

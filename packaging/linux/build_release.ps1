@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "0.6.64-beta",
+    [string]$Version = "0.6.65-beta",
     [string]$OutputDir = "",
     [string]$PythonPath = ""
 )
@@ -53,6 +53,7 @@ $AgentEntries = @(
     ".env.example",
     "CODEX.md",
     "README.md",
+    "LICENSE",
     "docker"
 )
 

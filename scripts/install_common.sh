@@ -495,7 +495,7 @@ fi
 
 mkdir -p "$INSTALL_DIR" "$INSTALL_DIR/vendor/jtapi" /var/lib/pbxsense-agent/cucm/cdr /var/lib/pbxsense-agent/cucm/cmr /var/log/pbxsense-agent
 
-for entry in pbxsense_agent jtapi_bridge scripts docs docker requirements.txt requirements.lock .env.example CODEX.md README.md; do
+for entry in pbxsense_agent jtapi_bridge scripts docs docker requirements.txt requirements.lock .env.example CODEX.md README.md LICENSE; do
   if [ -e "$SOURCE_DIR/$entry" ]; then
     rm -rf "$INSTALL_DIR/$entry"
     cp -R "$SOURCE_DIR/$entry" "$INSTALL_DIR/$entry"

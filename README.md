@@ -9,7 +9,7 @@ on a Linux host near your phone system and keeps PBX credentials on that host.
 It can also read call history, voicemail metadata and recordings where your
 connector and permissions allow.
 
-The current Agent release is `0.6.64-beta` on the **Breeze** channel.
+The current Agent release is `0.6.65-beta` on the **Breeze** channel.
 Use this beta for controlled evaluation. [Read the release notes](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Pair a phone](#pair-a-phone) ·
@@ -40,8 +40,8 @@ fresh directory, verify the selected archive against its release checksum and
 extract the files there. Stop if any command fails.
 
 ```bash
-archive=PBXSenseAgent-0.6.64-beta-linux-source-installer.tar.gz
-release=https://github.com/techmaniac89/pbxsense-agent/releases/download/agent-v0.6.64-beta
+archive=PBXSenseAgent-0.6.65-beta-linux-source-installer.tar.gz
+release=https://github.com/techmaniac89/pbxsense-agent/releases/download/agent-v0.6.65-beta
 mkdir pbxsense-agent &&
 cd pbxsense-agent &&
 curl -fLO "$release/$archive" &&
@@ -132,10 +132,15 @@ before enabling remote access. Keep PBX management ports private.
 | Understand the data flow | [Architecture](docs/ARCHITECTURE.md) |
 | Run tests or extend a connector | [Development](docs/DEVELOPMENT.md) · [Contributing](CONTRIBUTING.md) |
 
-## Support and licensing
+## Support
 
 [Get support](SUPPORT.md) or [report a security issue privately](docs/SECURITY.md#report-a-vulnerability).
 Remove customer data and credentials from every report.
 
-This repository currently has no published license file. Contact the maintainer
-about permission to reuse or redistribute the code.
+## License
+
+PBXSense Agent, including its connectors, installers, documentation and relay client,
+is licensed under the [Mozilla Public License 2.0](LICENSE) unless noted otherwise.
+[Source code](https://github.com/techmaniac89/pbxsense-agent) is available by release tag.
+The hosted relay backend and mobile app are separate and are not covered by this grant.
+Third-party components retain their own licenses. No trademark rights are granted.
