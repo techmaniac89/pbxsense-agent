@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "0.6.63-beta",
+    [string]$Version = "0.6.64-beta",
     [string]$OutputDir = "",
     [string]$PythonPath = ""
 )

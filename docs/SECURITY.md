@@ -83,6 +83,14 @@ hashes and the random administrator cookie. Preserve it and
 again. Unused QR credentials expire after 15 minutes; credentials used locally
 or linked to a registered device persist until revoked.
 
+Agent 0.6.64-beta reuses one pending app credential per relay activation.
+Refreshing the QR retains the original 15-minute expiry. Expired pending
+credentials are discarded before matching a relay device. On upgrade, the
+Agent keeps the newest pending hash per activation and preserves paired apps.
+Refreshing a legacy pending QR replaces it because the old hash cannot
+reconstruct the token. If saving a revocation fails, the previous credential
+remains active. Restore storage access and retry the removal.
+
 Heartbeat requests use an independent HTTPS connection and do not wait for the
 notification outbox lock. Outbox delivery is limited to ten items or five
 seconds per batch (an in-flight request is still bounded by the relay timeout).
@@ -199,7 +207,7 @@ consumers can verify provenance with:
 
 ```bash
 gh attestation verify \
-  PBXSenseAgent-0.6.63-beta-linux-source-installer.tar.gz \
+  PBXSenseAgent-0.6.64-beta-linux-source-installer.tar.gz \
   --repo techmaniac89/pbxsense-agent
 ```
 

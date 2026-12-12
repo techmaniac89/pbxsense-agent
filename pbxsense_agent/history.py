@@ -257,6 +257,8 @@ def _recent_tree_files(
             if strict:
                 raise
             continue
+    if strict and parent_name and scanned >= MAX_CUCM_ENTRIES_SCANNED:
+        raise OSError("Voicemail scan budget reached")
     newest.sort(reverse=True)
     return [item[2] for item in newest]
 
@@ -329,11 +331,14 @@ def _looks_like_ivr_reached(call: CdrCall) -> bool:
     return "ivr" in last_data or "menu" in last_data
 
 
-def recent_voicemail_files(root: Path, *, limit: int = 20, strict: bool = False) -> list[Path]:
+VOICEMAIL_LIMIT = 20
+
+
+def recent_voicemail_files(root: Path, *, limit: int = VOICEMAIL_LIMIT, strict: bool = False) -> list[Path]:
     return _recent_tree_files(root, "msg*.txt", limit, strict=strict, parent_name="INBOX")
 
 
-def read_recent_voicemails(path: str, *, limit: int = 20, strict: bool = False) -> list[VoicemailMessage]:
+def read_recent_voicemails(path: str, *, limit: int = VOICEMAIL_LIMIT, strict: bool = False) -> list[VoicemailMessage]:
     voicemail_root = Path(path)
     if not _is_dir(voicemail_root):
         if strict:

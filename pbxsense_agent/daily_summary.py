@@ -127,7 +127,8 @@ class DailySummaryTracker:
         fresh = read_at - self.last_history >= 1
         if not history_ready or (self.last_history and not 0 <= read_at - self.last_history <= self.history_gap):
             self._invalidate(self.last_history, now, ("callsComplete", "voicemailComplete"))
-        if snapshot.sources.get("voicemail", {}).get("state", "ready") != "ready":
+        voicemail_source = snapshot.sources.get("voicemail", {})
+        if voicemail_source.get("state", "ready") != "ready" or voicemail_source.get("complete") is False:
             day["voicemailComplete"] = False
         try:
             if fresh and history_ready:

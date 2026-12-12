@@ -13,7 +13,7 @@ from .cucm import enrich_cucm_trunks_with_history
 from .history import (
     CdrCall, SecurityEvent, VoicemailMessage, read_recent_cdr_calls,
     read_recent_cucm_calls, read_recent_security_events, read_recent_voicemails,
-    recent_voicemail_files,
+    recent_voicemail_files, VOICEMAIL_LIMIT,
 )
 from .observations import PbxSnapshot
 from .settings import AgentSettings
@@ -50,18 +50,18 @@ def file_signature(path: str) -> tuple[str, int, int]:
         return (path, 0, 0)
 
 
-def voicemail_signature(path: str) -> tuple[tuple[str, int, int], ...]:
+def voicemail_signature(path: str) -> tuple[tuple[str, int, int], ...] | None:
     """Fingerprint voicemail metadata without reopening message contents."""
     if not path:
         return ()
     try:
         entries = []
-        for item in recent_voicemail_files(Path(path), strict=True):
+        for item in recent_voicemail_files(Path(path), limit=VOICEMAIL_LIMIT + 1, strict=True):
             stat = item.stat()
             entries.append((str(item), stat.st_size, stat.st_mtime_ns))
         return tuple(sorted(entries))
     except OSError:
-        return ()
+        return None
 
 
 class HistoryCollector:
@@ -107,10 +107,16 @@ class HistoryCollector:
             endpoints = enrich_cucm_trunks_with_history(endpoints, records.calls)
         return replace(snapshot, endpoints=endpoints, recent_calls=records.calls,
                        voicemails=records.voicemails, security_events=records.security_events,
-                       sources={**snapshot.sources, **self._sources.export()})
+                       sources={**snapshot.sources, **self.source_status()})
 
     def source_status(self) -> dict[str, dict]:
-        return self._sources.export()
+        sources = self._sources.export()
+        if "voicemail" in sources and self._voicemail_signature is not None:
+            sources["voicemail"]["complete"] = (
+                len(self._voicemail_signature) == len(self._records.voicemails)
+                and len(self._voicemail_signature) <= VOICEMAIL_LIMIT
+            )
+        return sources
 
     def _available(self, name: str, path: str) -> bool:
         if not path.strip():
@@ -159,13 +165,14 @@ class HistoryCollector:
                 self._sources.record("cdr")
         if voicemail_available:
             try:
-                if self._voicemail_signature != voicemail_fingerprint:
+                if self._voicemail_signature != voicemail_fingerprint or voicemail_fingerprint is None:
                     voicemails = self._read_voicemails(voicemail_path)
             except OSError:
                 voicemail_available = False
                 self._sources.record("voicemail", "temporarily_unavailable")
             else:
-                self._sources.record("voicemail")
+                self._sources.record("voicemail", "ready" if voicemail_fingerprint is not None
+                                     else "temporarily_unavailable")
         security_refreshed = False
         if security_available and self._security_signature != security_signature:
             try:

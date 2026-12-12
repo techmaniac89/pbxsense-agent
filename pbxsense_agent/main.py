@@ -21,7 +21,7 @@ from starlette.responses import Response, StreamingResponse
 from .connectors import connector_for_settings
 from .collected_state import CollectedHomeState
 from .daily_summary import DailySummaryTracker
-from .credentials import AppCredentials
+from .credentials import AppCredentials, CredentialStorageError
 from .browser_icon import favicon_ico
 from .diagnostics_page import diagnostics_sections
 from .page_status import capability_statuses, push_pairing_status, readable_timestamp, readable_iso_timestamp, page_timezone
@@ -160,6 +160,12 @@ async def protect_agent_responses(request: Request, call_next):
         "base-uri 'none'; frame-ancestors 'none'"
     )
     return response
+
+
+@app.exception_handler(CredentialStorageError)
+async def credential_storage_error(request: Request, exc: CredentialStorageError):
+    return JSONResponse({"detail": "App credential changes could not be saved. Retry after checking storage."},
+                        status_code=503)
 
 
 @app.exception_handler(HTTPException)
@@ -2147,7 +2153,10 @@ def _pairing_payload(request: Request) -> str:
         listed = push_relay.devices() if activation else {}
         if listed.get("available"):
             _credentials().sync_devices(listed.get("devices", []))
-        query["token"] = _credentials().issue(str(activation.get("id", "")))
+        try:
+            query["token"] = _credentials().issue(str(activation.get("id", "")))
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail="Pairing unavailable. Request a fresh QR code.") from exc
     return "pbxsense://pair?" + urlencode(query)
 
 

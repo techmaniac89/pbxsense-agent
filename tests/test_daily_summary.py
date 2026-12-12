@@ -13,6 +13,29 @@ from pbxsense_agent.observations import PbxQueue, PbxSnapshot
 
 
 class DailySummaryTest(unittest.TestCase):
+    def test_voicemail_window_overflow_invalidates_summary(self):
+        from pbxsense_agent.history_collection import HistoryCollector
+        from pbxsense_agent.settings import AgentSettings
+        from dataclasses import replace
+
+        root = Path(self.temp.name)
+        inbox = root / "100" / "INBOX"
+        inbox.mkdir(parents=True)
+        cdr = root / "calls.csv"
+        cdr.touch()
+        settings = replace(AgentSettings.from_env(), pbx_type="asterisk",
+                           voicemail_path=str(root), cdr_csv_path=str(cdr),
+                           asterisk_security_log_path="")
+        collector = HistoryCollector(poll_interval=0)
+        tracker = self.tracker()
+        for index in range(21):
+            (inbox / f"msg{index}.txt").write_text("origtime=1700000000")
+            if index >= 19:
+                snapshot = collector.enrich(self.snapshot(), settings)
+                self.assertEqual(len(snapshot.voicemails), 20)
+                facts = tracker.observe(snapshot, self.start + timedelta(seconds=index))
+                self.assertEqual(facts["days"]["2026-10-08"]["voicemailComplete"], index == 19)
+
     def setUp(self):
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

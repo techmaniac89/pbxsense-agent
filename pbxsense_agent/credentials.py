@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -11,6 +12,10 @@ import time
 from pathlib import Path
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+
+class CredentialStorageError(RuntimeError):
+    pass
 
 
 class AppCredentials:
@@ -35,14 +40,27 @@ class AppCredentials:
             if loaded.get("adminBinding") != binding:
                 self.state = {"adminCookie": secrets.token_urlsafe(32), "apps": {}, "adminBinding": binding}
                 self._save()
+            else:
+                apps = self._current_apps()
+                if apps != loaded["apps"]:
+                    self._commit(apps)
         else:
             self._save()
 
-    def _save(self) -> None:
+    def _commit(self, apps: dict) -> None:
+        candidate = {**self.state, "apps": apps}
+        try:
+            self._save(candidate)
+        except OSError as exc:
+            raise CredentialStorageError("App credential changes could not be saved") from exc
+        self.state = candidate
+
+    def _save(self, candidate: dict | None = None) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         nonce = secrets.token_bytes(12)
         data = AESGCM(self.key).encrypt(
-            nonce, json.dumps(self.state).encode(), b"pbxsense-app-credentials-v1",
+            nonce, json.dumps(candidate if candidate is not None else self.state).encode(),
+            b"pbxsense-app-credentials-v1",
         )
         temporary = self.path.with_suffix(".tmp")
         fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -55,19 +73,54 @@ class AppCredentials:
     def cookie(self) -> str:
         return self.state["adminCookie"]
 
+    def _activation_token(self, activation: str, salt: str) -> str:
+        message = json.dumps(["app-pair-v1", activation, salt]).encode()
+        digest = hmac.digest(self.key, message, "sha256")
+        return "app_" + base64.urlsafe_b64encode(digest).decode().rstrip("=")
+
+    def _current_apps(self) -> dict:
+        # Older releases could issue multiple hashes per activation. Keep
+        # established devices and only the newest still-pending credential.
+        now = time.time()
+        apps = {}
+        pending = {}
+        claimed = set()
+        for key, row in self.state["apps"].items():
+            activation = row["activation"]
+            if row["device"]:
+                apps[key] = row.copy()
+                claimed.add(activation)
+            elif row["expires"] > now:
+                if activation:
+                    pending[activation] = (key, row)
+                else:
+                    apps[key] = row.copy()
+        for activation, (key, row) in pending.items():
+            if activation not in claimed:
+                apps[key] = row.copy()
+        return apps
+
     def issue(self, activation: str = "") -> str:
         with self.lock:
-            # Unclaimed QR credentials expire; do not accumulate abandoned pages.
-            now = time.time()
-            self.state["apps"] = {key: value for key, value in self.state["apps"].items()
-                                  if value.get("device") or value["expires"] > now}
-            if len(self.state["apps"]) >= 500:
+            apps = self._current_apps()
+            if activation:
+                for key, row in list(apps.items()):
+                    if row["activation"] != activation:
+                        continue
+                    if row["device"]:
+                        raise ValueError("This activation is already in use")
+                    if row.get("salt"):
+                        return self._activation_token(activation, row["salt"])
+                    del apps[key]  # Legacy pending hashes cannot be reissued.
+            if len(apps) >= 500:
                 raise ValueError("App credential limit reached")
-            token = "app_" + secrets.token_urlsafe(32)
-            self.state["apps"][hashlib.sha256(token.encode()).hexdigest()] = {
-                "activation": activation, "device": "", "expires": now + 900,
+            salt = secrets.token_urlsafe(32)
+            token = self._activation_token(activation, salt) if activation else "app_" + salt
+            apps[hashlib.sha256(token.encode()).hexdigest()] = {
+                "activation": activation, "device": "", "expires": time.time() + 900,
+                **({"salt": salt} if activation else {}),
             }
-            self._save()
+            self._commit(apps)
             return token
 
     def accepts(self, token: str) -> bool:
@@ -80,8 +133,7 @@ class AppCredentials:
             digest = hashlib.sha256(token.encode()).hexdigest()
             row = self.state["apps"].get(digest)
             if row and not row["device"] and self.accepts(token):
-                row["device"] = "local_" + digest
-                self._save()
+                self._commit({**self.state["apps"], digest: {**row, "device": "local_" + digest}})
 
     def bind(self, token: str, device: str) -> bool:
         with self.lock:
@@ -96,30 +148,29 @@ class AppCredentials:
                 return False
             if row["device"] and not row["device"].startswith("local_") and row["device"] != device:
                 return False
-            row["device"] = device
-            self._save()
+            if row["device"] != device:
+                digest = hashlib.sha256(token.encode()).hexdigest()
+                self._commit({**self.state["apps"], digest: {**row, "device": device}})
             return True
 
     def sync_devices(self, devices: list) -> None:
         with self.lock:
-            changed = False
+            apps = self._current_apps()
             for device in devices:
                 activation = device.get("activationId", "")
-                for row in self.state["apps"].values():
+                for row in apps.values():
                     if activation and row["activation"] == activation and (not row["device"] or row["device"].startswith("local_")):
                         row["device"] = str(device.get("revokeId") or device["id"])
-                        changed = True
                     if row["device"] == device.get("id") and device.get("revokeId"):
                         if row.get("revokeId") != device["revokeId"]:
                             row["revokeId"] = device["revokeId"]
-                            changed = True
-            if changed:
-                self._save()
+            if apps != self.state["apps"]:
+                self._commit(apps)
 
     def revoke(self, device: str) -> None:
         with self.lock:
             # Fail closed for older relays that cannot identify an Internet-only QR.
-            self.state["apps"] = {key: row for key, row in self.state["apps"].items()
+            apps = {key: row for key, row in self.state["apps"].items()
                                   if row["device"] and not row["device"].startswith("local_")
                                   and row["device"] != device and row.get("revokeId") != device}
-            self._save()
+            self._commit(apps)

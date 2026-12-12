@@ -3,10 +3,39 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from pbxsense_agent.credentials import AppCredentials
+from pbxsense_agent.credentials import AppCredentials, CredentialStorageError
 
 
 class CredentialTest(unittest.TestCase):
+    def test_refresh_and_restart_preserve_original_expiry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "apps.json"
+            store = AppCredentials(path, "secret")
+            with patch("pbxsense_agent.credentials.time.time", return_value=100):
+                token = store.issue("one")
+            with patch("pbxsense_agent.credentials.time.time", return_value=999):
+                store = AppCredentials(path, "secret")
+                self.assertEqual(store.issue("one"), token)
+                self.assertEqual(len(store.state["apps"]), 1)
+            with patch("pbxsense_agent.credentials.time.time", return_value=1000):
+                store.sync_devices([{"activationId": "one", "id": "device"}])
+                self.assertFalse(store.accepts(token))
+                self.assertFalse(AppCredentials(path, "secret").accepts(token))
+
+    def test_failed_revocation_is_reported_and_retryable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "apps.json"
+            store = AppCredentials(path, "secret")
+            token = store.issue()
+            store.bind(token, "111111111111")
+            with patch("pbxsense_agent.credentials.os.replace", side_effect=OSError):
+                with self.assertRaises(CredentialStorageError):
+                    store.revoke("111111111111")
+            self.assertTrue(store.accepts(token))
+            self.assertTrue(AppCredentials(path, "secret").accepts(token))
+            store.revoke("111111111111")
+            self.assertFalse(AppCredentials(path, "secret").accepts(token))
+
     def test_admin_token_rotation_revokes_sessions_and_apps(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "apps.json"
